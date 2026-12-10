@@ -1,0 +1,29 @@
+Phase 1
+
+Plan:
+
+
+Components monitored in phase 1:
+
+
+A1 coolant temp
+
+A2 intake air temp
+
+A3 airflow meter flap position
+
+A4 lamda sensor
+
+B1 hall sender
+
+B2 injector pulse
+
+C1 throttle switch
+
+D1 ecu voltage
+
+D3 airflow meter voltage supply
+
+D4 ground offset (sensor vs chassis ground)
+
+D5 ground offset (engine vs chassis ground)

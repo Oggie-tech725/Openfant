@@ -1,0 +1,165 @@
+
+"Calculated" values (section 3) are computed
+  by YOUR firmware Pins 4, 5, 7, 15, 16, 22, 24 were blank or cut off
+  in that snippet. 
+
+
+1. PIN TABLE 
+
+Pin  Function
+ 1   Terminal 50 (starter)
+ 2   Lambda sensor G39 (signal)
+ 3   Fuel pump relay J17
+ 4   ? 
+ 5   ? 
+ 6   Ground for Hall sender G40, throttle switch F60/F81, coolant
+     temp G18, airflow meter G19/G42 (sensor ground)
+ 7  
+ 8   Hall sender pin 3 (supply voltage)
+ 9   Airflow meter G19 pin 1 = intake air temperature
+10   Coolant temperature sensor G18
+11   Throttle switch F60/F81 (also goes to idle controller J142 pin 8)
+12   Injectors N30-N33, negative-switched (all 4 on ONE pin)
+13   Ground (chassis, at the ECU)
+14   Digifant relay J176 pin 87 (switched terminal 30 = ECU supply)
+15   ? 
+16   ? 
+17   Airflow meter G19 pin 3 (supply voltage / reference)
+18   Hall sender pin 2 (signal) and idle controller pin 2
+19   Ground at engine block and lambda sensor shield
+20   To T1c connector in engine bay distributor box (function unknown,
+     see section 5)
+21   Airflow meter G19 pin 2 (measurement signal)
+22   ? (free per vwt3.at
+23   Power relay J176 terminal 86 (relay coil, switched by ECU)
+24   ? 
+25   Ignition coil N, terminal 1 (ECU ignition output)
+
+
+2. SIGNALS YOU CAN MEASURE (raw)
+---------------------------------------------------------------------
+Priority: P1 = build first, P2 = nice to have, P3 = advanced/optional
+Capture: ADC = external ADS1115 (16 bit, I2C, use differential inputs
+against pin 6 where possible), PULSE = timer/interrupt capture on
+ESP32 through an optocoupler or divider+clamp, DIG = digital input.
+
+A) ANALOG SENSORS
+ID  Pin   Signal                    Capture  Prio  Notes
+A1  10    Coolant temp G18 (NTC)    ADC      P1    Voltage -> NTC curve
+                                                   (needs calibration
+                                                   against a known
+                                                   thermometer). Ref:
+                                                   pin 6.
+A2  9     Intake air temp (NTC in   ADC      P1    Same method as A1.
+          airflow meter G19)
+A3  21    Airflow meter flap pot    ADC      P1    Ratiometric to pin
+          (G19 signal)                             17 supply, so also
+                                                   measure pin 17 (D3).
+                                                   Curve is non-linear.
+A4  2     Lambda sensor G39         ADC      P1    Narrowband, roughly
+                                                   0-1 V (TBD). High
+                                                   source impedance:
+                                                   use a buffer. Ref:
+                                                   pin 19.
+
+B) PULSE / TIMING SIGNALS
+ID  Pin   Signal                    Capture  Prio  Notes
+B1  18    Hall sender G40 (RPM and  PULSE    P1    Square wave, level
+          ignition reference)                      TBD. 4-cyl 4-stroke:
+                                                   2 pulses per crank
+                                                   revolution (verify
+                                                   against tacho).
+B2  12    Injector pulse (all four  PULSE    P1    Low-side switched,
+          injectors, ground side)                  flyback spike on
+                                                   switch-off (clamp!).
+                                                   Gives pulse width
+                                                   (ms) and timing.
+B3  25    Ignition coil terminal 1  PULSE    P3    DANGER: primary
+          (ECU ignition output)                    kickback is several
+                                                   hundred volts. Only
+                                                   with high-voltage
+                                                   rated series
+                                                   resistors + optocoupler
+                                                   + clamp. Gives dwell
+                                                   and spark timing vs
+                                                   Hall edge (B1).
+
+C) SWITCHES AND RELAY STATES
+ID  Pin   Signal                    Capture  Prio  Notes
+C1  11    Throttle switch           DIG/ADC  P1    Idle and full-load
+          (idle / full load)                       contacts, format TBD
+                                                   (may be coded by
+                                                   voltage level).
+C2  1     Terminal 50 (starter      DIG      P2    12 V while cranking.
+          active)                                  Divider required.
+C3  3     Fuel pump relay J17       DIG      P2    ECU switches relay
+          control                                  coil (assumed, as on
+                                                   DJ). Confirms "pump
+                                                   commanded on".
+C4  23    Main relay J176 coil      DIG      P2    ECU switches relay
+                                                   coil (assumed).
+C5  20    Unknown (to T1c)          -        P3    Do not tap until
+                                                   function known.
+
+D) SUPPLIES AND GROUNDS (health monitoring, very useful on WBX)
+ID  Pin   Signal                    Capture  Prio  Notes
+D1  14    ECU supply after relay    ADC      P1    Battery/charging
+          (switched 12 V)                          voltage seen by ECU.
+                                                   Divider.
+D2  8     Hall supply voltage       ADC      P2    Shows sensor supply.
+D3  17    Airflow meter supply/ref  ADC      P1    Needed for A3 ratio.
+D4  6-13  Ground offset: sensor     ADC      P1    Differential reading.
+          ground vs chassis ground                 Bad grounds are a
+                                                   known WBX fault.
+D5  19-13 Ground offset: engine     ADC      P1    Same, includes lambda
+          block vs chassis                         shield/ground path.
+
+
+3. CALCULATED VALUES (done in firmware)
+---------------------------------------------------------------------
+Value                      From           Formula / note
+Engine speed (rpm)         B1             pulses/s x 30 (verify)
+Injector pulse width (ms)  B2             low time of pulse
+Injector duty cycle (%)    B2             pulse width x events/s
+Injection events/s         B2             check if per rev or per spark
+Coolant temp (deg C)       A1             NTC curve (Steinhart-Hart or
+                                          lookup table, calibrate)
+Intake air temp (deg C)    A2             same method
+Airflow signal (ratio)     A3 / D3        measured / supply voltage
+Engine load (approx)       A3, B1         airflow vs rpm (relative only)
+Fuel flow estimate (l/h)   B2, B1         pulse width x events x injector
+                                          flow rate (you need the flow
+                                          rate of your injectors)
+Fuel consumption (l/100)   fuel flow, GPS needs speed from display unit
+Lambda state (rich/lean)   A4             threshold about 0.45 V (TBD)
+Closed loop active         A4             voltage crossing the threshold
+                                          several times per 10 s
+Lambda mean / switch rate  A4             health indicator for sensor
+Overrun / fuel cut         C1, B1, B2     idle switch + rpm high + pulse
+                                          width ~0
+Idle / part / full load    C1             from throttle switch state
+Warm-up phase flag         A1             temperature below threshold
+Ignition dwell (ms)        B3 (P3)        coil on-time
+Ignition advance (deg)     B3, B1 (P3)    spark edge vs Hall edge
+Cranking detected          C2             terminal 50 active
+Supply voltage (V)         D1             after divider
+Ground quality alarm       D4, D5         offset above threshold (mV)
+Min/max/average, trip      all            logged on phone/PC/SD
+
+
+
+6. CONDITIONING RULES (summary)
+---------------------------------------------------------------------
+* Inputs must be high impedance (100 kOhm or more) so the ECU does
+  not notice the taps. Use series resistor + RC filter + clamp.
+* 12 V lines: divider to 3.3 V max. Injector and coil lines: clamp
+  for flyback, optocoupler preferred, rated for the real voltage.
+* Analog sensors: ADS1115 with differential input and a small
+  RC filter; do not use the ESP32 internal ADC for these.
+* ESP32 ground to ECU pin 13 (chassis). Do not create ground loops.
+* Supply the unit from switched 12 V through a fuse, reverse-polarity
+  protection and an automotive-grade 12 V to 5 V converter.
+* The through-path from harness plug to ECU plug must be plain wire or
+  copper trace only, no active parts in line.
+
+

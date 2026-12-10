@@ -1,5 +1,6 @@
-<h6>(This was written by Claude, so mistakes may be present<h6/>
-# Digifant WBX Monitor
+<h6>(This was written by Claude, so mistakes may be present)<h6/>
+
+  # Digifant WBX Monitor
 
 A passive, plug-in-between engine data logger for the **VW T3 2.1 L WBX (MV, 95 PS) with the early (~1986) Digifant ECU**. It taps the signals on the 25-pin ECU plug with high-impedance inputs, converts them to engineering values on an **Arduino Nano ESP32**, and streams them over **Bluetooth Low Energy (BLE)** to a Windows app, an Android app and a small TFT display.
 
